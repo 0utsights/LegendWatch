@@ -3,6 +3,7 @@ package com.legendwatch.listener;
 import com.legendwatch.LegendwatchConfig;
 import com.legendwatch.icons.LegendaryIcons;
 import com.legendwatch.tracker.CraftTracker;
+import com.legendwatch.tracker.MatchSession;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 //? if >=26.1 {
 import net.minecraft.network.chat.Component;
@@ -16,9 +17,8 @@ import java.util.regex.Pattern;
 
 public class ChatListener {
 
-    private static final Pattern CRAFT_PATTERN = Pattern.compile(
-            "^(.+?) has crafted the (.+?)! This legendary cannot be crafted again!$"
-    );
+    private static final String CRAFT_PHRASE = " has crafted the ";
+    private static final Pattern CRAFTER_NAME = Pattern.compile("\\b[A-Za-z0-9_]{1,16}$");
 
     private static final Pattern ELIMINATION_PATTERN = Pattern.compile(
             "^ELIMINATION! (.+?)(?:'s (?:mind|life|soul))? (?:was|has|had) (.+)$"
@@ -31,10 +31,6 @@ public class ChatListener {
     private static final Pattern DEATH_NOTE_PATTERN = Pattern.compile(
             "^.+using the Death Note\\.?$"
     );
-
-    private static final Pattern[] RESET_PATTERNS = new Pattern[]{
-            Pattern.compile(".*has joined.*")
-    };
 
     private static final List<LegendaryKillPattern> EXACT_LEGENDARY_KILL_PATTERNS = List.of(
             exactLegendaryKill(" was sliced up by ", "Dragon Katana"),
@@ -119,17 +115,9 @@ public class ChatListener {
                           .replaceAll("[^\\x00-\\x7F]", "")
                           .trim();
 
-        // Ignore player chat messages - they contain a colon (e.g. "Username: hello")
-        // This prevents players from spoofing reset triggers
+        // Hoplite can relay player chat through the game-message event.
         if (clean.contains(":")) return;
-
-        // Check for match reset triggers
-        for (Pattern reset : RESET_PATTERNS) {
-            if (reset.matcher(clean).matches()) {
-                CraftTracker.onMatchReset();
-                return;
-            }
-        }
+        if (!MatchSession.canTrack()) return;
 
         // Check for player elimination - transfer slain's legendaries to slayer as predicted.
         // If the kill message also reveals a legendary weapon, use that observation to confirm
@@ -163,18 +151,18 @@ public class ChatListener {
             return;
         }
 
-        // Check for legendary craft announcement
-        Matcher matcher = CRAFT_PATTERN.matcher(clean);
-        if (matcher.matches()) {
-            String username = extractUsername(matcher.group(1).trim());
+        if (clean.contains(CRAFT_PHRASE)) {
+            int phraseStart = clean.indexOf(CRAFT_PHRASE);
+            int itemStart = phraseStart + CRAFT_PHRASE.length();
+            int itemEnd = clean.indexOf('!', itemStart);
+            if (itemEnd < 0) return;
 
-            String rawItemName = matcher.group(2).trim();
+            Matcher crafter = CRAFTER_NAME.matcher(clean.substring(0, phraseStart).stripTrailing());
+            String rawItemName = clean.substring(itemStart, itemEnd).trim();
+            if (!crafter.find() || rawItemName.isEmpty()) return;
+
             String itemName = canonicalizeLegendaryName(rawItemName);
-            if (itemName == null) {
-                itemName = rawItemName;
-            }
-
-            CraftTracker.recordCraft(username, itemName);
+            CraftTracker.recordCraft(crafter.group(), itemName == null ? rawItemName : itemName);
         }
     }
 
