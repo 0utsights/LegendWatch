@@ -2,7 +2,9 @@ package com.legendwatch.tracker;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class CraftTracker {
@@ -19,6 +21,22 @@ public class CraftTracker {
 
     public static void onMatchReset() {
         CRAFT_MAP.clear();
+    }
+
+    static Map<String, List<LegendaryInfo>> snapshot() {
+        Map<String, List<LegendaryInfo>> snapshot = new HashMap<>();
+        CRAFT_MAP.forEach((username, entries) -> {
+            synchronized (entries) {
+                if (!entries.isEmpty()) snapshot.put(username, List.copyOf(entries));
+            }
+        });
+        return snapshot;
+    }
+
+    static void restore(Map<String, List<LegendaryInfo>> snapshot) {
+        onMatchReset();
+        snapshot.forEach((username, entries) ->
+                CRAFT_MAP.put(username, Collections.synchronizedList(new ArrayList<>(entries))));
     }
 
     public static void recordCraft(String username, String itemName) {

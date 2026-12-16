@@ -2,6 +2,7 @@ package com.legendwatch;
 
 import com.legendwatch.listener.ChatListener;
 import com.legendwatch.tracker.CraftTracker;
+import com.legendwatch.tracker.MatchSession;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 //? if >=26.1 {
@@ -47,6 +48,7 @@ public class LegendwatchClient implements ClientModInitializer {
     public void onInitializeClient() {
         LegendwatchConfig.load();
         CraftTracker.init();
+        MatchSession.init();
         ChatListener.init();
 
         toggleModKey = registerKeyBinding("key.legendwatch.toggle_mod");
